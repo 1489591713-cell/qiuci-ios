@@ -1,0 +1,44 @@
+name: build-libqiuci
+on: [push, workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack bundle (if present)
+        id: unpack
+        run: |
+          if [ -f qiuci_ios_bundle.zip ]; then unzip -q -o qiuci_ios_bundle.zip; fi
+          if [ -f qiuci_ios/Makefile ]; then
+            echo "have=1" >> "$GITHUB_OUTPUT"
+            ls qiuci_ios/src
+          else
+            echo "have=0" >> "$GITHUB_OUTPUT"
+            echo "还没看到 qiuci_ios/Makefile"
+          fi
+
+      - name: Show toolchain
+        if: steps.unpack.outputs.have == '1'
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+
+      - name: Build libqiuci.dylib (arm64 + arm64e)
+        if: steps.unpack.outputs.have == '1'
+        run: make -C qiuci_ios
+
+      - name: Verify
+        if: steps.unpack.outputs.have == '1'
+        run: |
+          xcrun lipo -info qiuci_ios/build/libqiuci.dylib
+          xcrun --sdk iphoneos otool -L qiuci_ios/build/libqiuci.dylib
+          ls -l qiuci_ios/build/libqiuci.dylib
+
+      - uses: actions/upload-artifact@v4
+        if: steps.unpack.outputs.have == '1'
+        with:
+          name: libqiuci-dylib
+          path: qiuci_ios/build/libqiuci.dylib
+          if-no-files-found: error
